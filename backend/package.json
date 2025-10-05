@@ -1,0 +1,15 @@
+{
+  "name": "mermaid-whiteboard-editor-backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "dotnet build",
+    "test": "dotnet test",
+    "lint": "dotnet format --verify-no-changes",
+    "clean": "dotnet clean",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

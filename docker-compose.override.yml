@@ -1,0 +1,11 @@
+# Development override for docker-compose.yml
+version: '3.8'
+
+services:
+  postgres:
+    ports:
+      - "5433:5432"  # Use different port for dev to avoid conflicts
+
+  redis:
+    ports:
+      - "6380:6379"  # Use different port for dev to avoid conflicts

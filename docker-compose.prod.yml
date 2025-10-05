@@ -1,0 +1,98 @@
+version: '3.8'
+
+services:
+  # Production PostgreSQL
+  postgres-prod:
+    image: postgres:16-alpine
+    container_name: avro-diagrams-postgres-prod
+    environment:
+      POSTGRES_DB: avro_diagrams_prod
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    networks:
+      - avro-diagrams-prod
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d avro_diagrams_prod"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Production Redis
+  redis-prod:
+    image: redis:7-alpine
+    container_name: avro-diagrams-redis-prod
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_prod_data:/data
+    networks:
+      - avro-diagrams-prod
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Backend API
+  backend:
+    image: avro/diagrams-backend:latest
+    container_name: avro-diagrams-backend
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres-prod;Database=avro_diagrams_prod;Username=${DB_USER};Password=${DB_PASSWORD}
+      - ConnectionStrings__Redis=redis-prod:6379,password=${REDIS_PASSWORD}
+      - JWT__Secret=${JWT_SECRET}
+    networks:
+      - avro-diagrams-prod
+    depends_on:
+      postgres-prod:
+        condition: service_healthy
+      redis-prod:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Frontend
+  frontend:
+    image: avro/diagrams-frontend:latest
+    container_name: avro-diagrams-frontend
+    ports:
+      - "80:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://backend:8080
+    networks:
+      - avro-diagrams-prod
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: avro-diagrams-nginx
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    networks:
+      - avro-diagrams-prod
+    depends_on:
+      - frontend
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_prod_data:
+    driver: local
+  redis_prod_data:
+    driver: local
+
+networks:
+  avro-diagrams-prod:
+    driver: bridge
